@@ -1,5 +1,0 @@
-article router 
-Content (Kotak Biru di Tengah): Menunjukkan ukuran area konten dari kartu peralatan tersebut (misalnya 900.800 x 511.113).   Padding (Kotak Hijau): Menunjukkan jarak bagian dalam sebesar 16 px (karena 1rem biasanya bernilai 16 piksel di browser).   Border (Kotak Kuning/Oranye Garis Tipis): Menunjukkan ketebalan garis tepi sebesar 0.8 px atau 1 px.   Margin (Kotak Oranye Luar): Menunjukkan jarak luar sebesar 16 px. 
-
-jawaban refleksi:
-Bagian yang paling mudah dipahami pada praktikum ini adalah penerapan token warna, ukuran, dan box-sizing global karena langkah-langkahnya sudah terstruktur dengan jelas dalam mengatur konsistensi tampilan elemen. Namun, jika fitur yang sama harus dibuat ulang tanpa melihat modul, bagian yang mungkin masih perlu dipelajari dan dilatih kembali adalah pemahaman mendalam mengenai struktur selektor CSS lanjutan serta analisis detail ukuran box model menggunakan DevTools secara mandiri.
