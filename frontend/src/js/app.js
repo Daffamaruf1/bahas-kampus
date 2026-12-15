@@ -1,52 +1,8 @@
+const API_BASE = "http://localhost:5000/api";
 const CURRENT_USER = "Daffa";
 
-let topics = [
-  { id: 1, name: "Pemrograman Web" },
-  { id: 2, name: "Basis Data" },
-  { id: 3, name: "Info Kuliah & Praktikum" }
-];
-
-let posts = [
-  {
-    id: 1,
-    topicId: 1,
-    author: "Daffa",
-    title: "Cara menghubungkan Express ke PostgreSQL yang rapi?",
-    content: "Teman-teman, untuk project INF207 lebih baik pakai library pg langsung dengan Pool atau pakai ORM?",
-    imageUrl: "",
-    comments: [
-      {
-        id: 101,
-        author: "Irza",
-        text: "Pakai pg Pool langsung sudah cukup banget dan gampang bikin parameterized query.",
-        replies: [
-          {
-            id: 201,
-            author: "Daffa",
-            text: "Oke siap, nanti kita rapikan koneksi Pool-nya di folder config."
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 2,
-    topicId: 2,
-    author: "Irza",
-    title: "Tips desain relasi tabel topik, postingan, dan komentar di PostgreSQL",
-    content: "Menurut kalian lebih aman pakai ON DELETE CASCADE untuk komentar saat postingan dihapus atau soft delete?",
-    imageUrl: "",
-    comments: [
-      {
-        id: 102,
-        author: "Daffa",
-        text: "Kalau masih tahap MVP kuliah, foreign key dengan ON DELETE CASCADE cukup jelas dan rapi.",
-        replies: []
-      }
-    ]
-  }
-];
-
+let topics = [];
+let posts = [];
 let selectedTopic = "all";
 let searchKeyword = "";
 let activeReplyKey = null;
@@ -85,25 +41,17 @@ function renderTopics() {
 }
 
 function renderPosts() {
-  const filtered = posts.filter((post) => {
-    const matchTopic = selectedTopic === "all" || String(post.topicId) === String(selectedTopic);
-    const keyword = searchKeyword.toLowerCase();
-    const matchSearch =
-      post.title.toLowerCase().includes(keyword) ||
-      post.content.toLowerCase().includes(keyword);
-    return matchTopic && matchSearch;
-  });
-
-  if (filtered.length === 0) {
+  if (posts.length === 0) {
     feedContainer.innerHTML = `<div class="card"><p class="post-meta">Belum ada diskusi yang sesuai.</p></div>`;
     return;
   }
 
-  feedContainer.innerHTML = filtered.map((post) => {
-    const topicObj = topics.find((t) => t.id === Number(post.topicId));
+  feedContainer.innerHTML = posts.map((post) => {
+    const topicName = post.topic_name || topics.find((t) => t.id === Number(post.topic_id))?.name || "Umum";
     const isOwner = post.author === CURRENT_USER;
+    const comments = Array.isArray(post.comments) ? post.comments : [];
 
-    const commentsHtml = post.comments.map((c) => {
+    const commentsHtml = comments.map((c) => {
       const replyKey = `${post.id}:${c.id}`;
       const replies = Array.isArray(c.replies) ? c.replies : [];
 
@@ -115,7 +63,7 @@ function renderPosts() {
                 <div class="comment-header">
                   <span><strong>${r.author}</strong></span>
                   ${r.author === CURRENT_USER
-                    ? `<button type="button" class="btn-danger-text" data-delete-reply="${post.id}:${c.id}:${r.id}">Hapus</button>`
+                    ? `<button type="button" class="btn-danger-text" data-delete-comment="${r.id}">Hapus</button>`
                     : ""}
                 </div>
                 <p>${r.text}</p>
@@ -146,7 +94,7 @@ function renderPosts() {
           <div class="comment-header">
             <span><strong>${c.author}</strong></span>
             ${c.author === CURRENT_USER
-              ? `<button type="button" class="btn-danger-text" data-delete-comment="${post.id}:${c.id}">Hapus</button>`
+              ? `<button type="button" class="btn-danger-text" data-delete-comment="${c.id}">Hapus</button>`
               : ""}
           </div>
           <p>${c.text}</p>
@@ -163,7 +111,7 @@ function renderPosts() {
       <article class="card post-card">
         <header>
           <div>
-            <span class="topic-tag">${topicObj ? topicObj.name : "Umum"}</span>
+            <span class="topic-tag">${topicName}</span>
             <span class="post-meta">oleh <strong>${post.author}</strong></span>
           </div>
           ${isOwner ? `<button type="button" class="btn-danger-text" data-delete-post="${post.id}">Hapus Post</button>` : ""}
@@ -171,7 +119,7 @@ function renderPosts() {
 
         <h3 class="post-title">${post.title}</h3>
         <p>${post.content}</p>
-        ${post.imageUrl ? `<img src="${post.imageUrl}" alt="Lampiran diskusi" class="post-image" />` : ""}
+        ${post.image_url ? `<img src="${post.image_url}" alt="Lampiran diskusi" class="post-image" />` : ""}
 
         <div class="comments-box">
           ${commentsHtml}
@@ -192,23 +140,64 @@ function renderPosts() {
   }
 }
 
+async function loadTopics() {
+  const res = await fetch(`${API_BASE}/topics`);
+  if (!res.ok) throw new Error("Gagal memuat topik.");
+  topics = await res.json();
+  renderTopics();
+}
+
+async function loadPosts() {
+  const params = new URLSearchParams();
+  if (selectedTopic !== "all") params.set("topicId", selectedTopic);
+  if (searchKeyword) params.set("search", searchKeyword);
+
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/posts${query}`);
+  if (!res.ok) throw new Error("Gagal memuat postingan.");
+  const rawPosts = await res.json();
+
+  posts = await Promise.all(
+    rawPosts.map(async (post) => {
+      const commRes = await fetch(`${API_BASE}/posts/${post.id}/comments`);
+      const comments = commRes.ok ? await commRes.json() : [];
+      return { ...post, comments };
+    })
+  );
+
+  renderPosts();
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 // Filter Topik
-topicListEl.addEventListener("click", (e) => {
+topicListEl.addEventListener("click", async (e) => {
   const btn = e.target.closest(".topic-btn");
   if (!btn) return;
   selectedTopic = btn.dataset.topic;
   renderTopics();
-  renderPosts();
+  await loadPosts();
 });
 
 // Search
+let searchTimer = null;
 searchInput.addEventListener("input", (e) => {
   searchKeyword = e.target.value.trim();
-  renderPosts();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    loadPosts();
+  }, 250);
 });
 
-// Tambah Topik + Validasi Klien
-document.getElementById("topicForm").addEventListener("submit", (e) => {
+// Tambah Topik
+document.getElementById("topicForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("newTopicName");
   const errorEl = document.getElementById("topicError");
@@ -219,16 +208,30 @@ document.getElementById("topicForm").addEventListener("submit", (e) => {
     return;
   }
 
-  errorEl.textContent = "";
-  topics.push({ id: Date.now(), name });
-  input.value = "";
-  renderTopics();
+  try {
+    const res = await fetch(`${API_BASE}/topics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, created_by: CURRENT_USER })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      errorEl.textContent = data.message || "Gagal menambah topik.";
+      return;
+    }
+
+    errorEl.textContent = "";
+    input.value = "";
+    await loadTopics();
+  } catch (err) {
+    errorEl.textContent = "Tidak dapat terhubung ke server.";
+  }
 });
 
-// Tambah Postingan + Validasi Klien (termasuk cek tipe foto JPG/PNG)
-document.getElementById("postForm").addEventListener("submit", (e) => {
+// Tambah Postingan (termasuk validasi & upload gambar base64 JPG/PNG)
+document.getElementById("postForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const topicId = Number(postTopicSelect.value);
+  const topic_id = Number(postTopicSelect.value);
   const title = document.getElementById("postTitle").value.trim();
   const content = document.getElementById("postContent").value.trim();
   const fileInput = document.getElementById("postImage");
@@ -239,7 +242,7 @@ document.getElementById("postForm").addEventListener("submit", (e) => {
     return;
   }
 
-  let imageUrl = "";
+  let image_url = null;
   if (fileInput.files.length > 0) {
     const file = fileInput.files[0];
     const allowedTypes = ["image/jpeg", "image/png"];
@@ -247,26 +250,37 @@ document.getElementById("postForm").addEventListener("submit", (e) => {
       errorEl.textContent = "Format file harus gambar JPG atau PNG (video/audio tidak didukung).";
       return;
     }
-    imageUrl = URL.createObjectURL(file);
+    image_url = await fileToBase64(file);
   }
 
-  errorEl.textContent = "";
-  posts.unshift({
-    id: Date.now(),
-    topicId,
-    author: CURRENT_USER,
-    title,
-    content,
-    imageUrl,
-    comments: []
-  });
+  try {
+    const res = await fetch(`${API_BASE}/posts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic_id,
+        author: CURRENT_USER,
+        title,
+        content,
+        image_url
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      errorEl.textContent = data.message || "Gagal membuat diskusi.";
+      return;
+    }
 
-  e.target.reset();
-  renderPosts();
+    errorEl.textContent = "";
+    e.target.reset();
+    await loadPosts();
+  } catch (err) {
+    errorEl.textContent = "Tidak dapat terhubung ke server.";
+  }
 });
 
 // Tambah Komentar & Reply Komentar
-feedContainer.addEventListener("submit", (e) => {
+feedContainer.addEventListener("submit", async (e) => {
   if (e.target.classList.contains("comment-form")) {
     e.preventDefault();
     const postId = Number(e.target.dataset.postId);
@@ -274,10 +288,13 @@ feedContainer.addEventListener("submit", (e) => {
     const text = input.value.trim();
     if (!text) return;
 
-    const post = posts.find((p) => p.id === postId);
-    if (post) {
-      post.comments.push({ id: Date.now(), author: CURRENT_USER, text, replies: [] });
-      renderPosts();
+    const res = await fetch(`${API_BASE}/posts/${postId}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ author: CURRENT_USER, text })
+    });
+    if (res.ok) {
+      await loadPosts();
     }
     return;
   }
@@ -285,24 +302,29 @@ feedContainer.addEventListener("submit", (e) => {
   if (e.target.classList.contains("reply-form")) {
     e.preventDefault();
     const postId = Number(e.target.dataset.postId);
-    const commentId = Number(e.target.dataset.commentId);
+    const parentCommentId = Number(e.target.dataset.commentId);
     const input = e.target.querySelector("input");
     const text = input.value.trim();
     if (!text) return;
 
-    const post = posts.find((p) => p.id === postId);
-    const comment = post?.comments.find((c) => c.id === commentId);
-    if (comment) {
-      if (!Array.isArray(comment.replies)) comment.replies = [];
-      comment.replies.push({ id: Date.now(), author: CURRENT_USER, text });
+    const res = await fetch(`${API_BASE}/posts/${postId}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        author: CURRENT_USER,
+        text,
+        parent_comment_id: parentCommentId
+      })
+    });
+    if (res.ok) {
       activeReplyKey = null;
-      renderPosts();
+      await loadPosts();
     }
   }
 });
 
 // Toggle Form Reply & Hapus Post / Komentar / Reply
-feedContainer.addEventListener("click", (e) => {
+feedContainer.addEventListener("click", async (e) => {
   const replyToggleKey = e.target.dataset.replyToggle;
   if (replyToggleKey) {
     activeReplyKey = activeReplyKey === replyToggleKey ? null : replyToggleKey;
@@ -312,30 +334,26 @@ feedContainer.addEventListener("click", (e) => {
 
   const delPostId = e.target.dataset.deletePost;
   if (delPostId) {
-    posts = posts.filter((p) => p.id !== Number(delPostId));
-    renderPosts();
-    return;
-  }
-
-  const delCommentData = e.target.dataset.deleteComment;
-  if (delCommentData) {
-    const [postId, commentId] = delCommentData.split(":").map(Number);
-    const post = posts.find((p) => p.id === postId);
-    if (post) {
-      post.comments = post.comments.filter((c) => c.id !== commentId);
-      renderPosts();
+    const res = await fetch(`${API_BASE}/posts/${delPostId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ author: CURRENT_USER })
+    });
+    if (res.ok) {
+      await loadPosts();
     }
     return;
   }
 
-  const delReplyData = e.target.dataset.deleteReply;
-  if (delReplyData) {
-    const [postId, commentId, replyId] = delReplyData.split(":").map(Number);
-    const post = posts.find((p) => p.id === postId);
-    const comment = post?.comments.find((c) => c.id === commentId);
-    if (comment && Array.isArray(comment.replies)) {
-      comment.replies = comment.replies.filter((r) => r.id !== replyId);
-      renderPosts();
+  const delCommentId = e.target.dataset.deleteComment;
+  if (delCommentId) {
+    const res = await fetch(`${API_BASE}/comments/${delCommentId}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ author: CURRENT_USER })
+    });
+    if (res.ok) {
+      await loadPosts();
     }
   }
 });
@@ -344,5 +362,14 @@ if (currentUserBadgeEl) {
   currentUserBadgeEl.textContent = `Login sebagai: ${CURRENT_USER} (Mahasiswa)`;
 }
 
-renderTopics();
-renderPosts();
+async function init() {
+  try {
+    await loadTopics();
+    await loadPosts();
+  } catch (err) {
+    console.error(err);
+    feedContainer.innerHTML = `<div class="card"><p class="post-meta">Gagal memuat data dari server backend. Pastikan server berjalan di port 5000.</p></div>`;
+  }
+}
+
+init();
