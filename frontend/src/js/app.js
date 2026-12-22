@@ -1,5 +1,9 @@
 const API_BASE = "http://localhost:5000/api";
-const CURRENT_USER = "Daffa";
+const TOKEN_KEY = "bahas_kampus_token";
+const USER_KEY = "bahas_kampus_user";
+
+let currentUser = localStorage.getItem(USER_KEY) || "";
+let authToken = localStorage.getItem(TOKEN_KEY) || "";
 
 let topics = [];
 let posts = [];
@@ -12,6 +16,101 @@ const postTopicSelect = document.getElementById("postTopic");
 const feedContainer = document.getElementById("feedContainer");
 const searchInput = document.getElementById("searchInput");
 const currentUserBadgeEl = document.getElementById("currentUserBadge");
+
+const loginFormEl = document.getElementById("loginForm");
+const loginNameInput = document.getElementById("loginName");
+const loginPasswordInput = document.getElementById("loginPassword");
+const userSessionBarEl = document.getElementById("userSessionBar");
+const activeUserNameEl = document.getElementById("activeUserName");
+const logoutBtnEl = document.getElementById("logoutBtn");
+
+function getAuthHeaders(includeJson = true) {
+  const headers = {};
+  if (includeJson) headers["Content-Type"] = "application/json";
+  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+  return headers;
+}
+
+function renderAuthUI() {
+  const isLoggedIn = Boolean(currentUser);
+
+  if (loginFormEl) {
+    loginFormEl.style.display = isLoggedIn ? "none" : "flex";
+  }
+  if (userSessionBarEl) {
+    userSessionBarEl.style.display = isLoggedIn ? "flex" : "none";
+  }
+  if (activeUserNameEl) {
+    activeUserNameEl.textContent = currentUser;
+  }
+  if (currentUserBadgeEl) {
+    currentUserBadgeEl.textContent = isLoggedIn
+      ? `Login sebagai: ${currentUser}`
+      : "Belum login (nama bebas)";
+  }
+
+  renderPosts();
+}
+
+function requireLoggedInUser() {
+  if (currentUser) return true;
+  alert("Silakan masukkan nama terlebih dahulu untuk masuk ke forum.");
+  if (loginNameInput) loginNameInput.focus();
+  return false;
+}
+
+if (loginFormEl) {
+  loginFormEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = (loginNameInput?.value || "").trim();
+    const password = loginPasswordInput?.value ?? "";
+
+    if (!name) {
+      alert("Nama wajib diisi.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, password })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data.message || "Gagal masuk.");
+        return;
+      }
+
+      currentUser = data.user?.name || name;
+      authToken = data.token || "";
+      localStorage.setItem(USER_KEY, currentUser);
+      if (authToken) localStorage.setItem(TOKEN_KEY, authToken);
+
+      if (loginNameInput) loginNameInput.value = "";
+      if (loginPasswordInput) loginPasswordInput.value = "";
+      renderAuthUI();
+    } catch (err) {
+      // Fallback ringan bila endpoint /api/auth/login belum aktif
+      currentUser = name;
+      localStorage.setItem(USER_KEY, currentUser);
+      if (loginNameInput) loginNameInput.value = "";
+      if (loginPasswordInput) loginPasswordInput.value = "";
+      renderAuthUI();
+    }
+  });
+}
+
+if (logoutBtnEl) {
+  logoutBtnEl.addEventListener("click", () => {
+    currentUser = "";
+    authToken = "";
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    renderAuthUI();
+  });
+}
 
 function renderTopics() {
   topicListEl.innerHTML = `
@@ -40,6 +139,48 @@ function renderTopics() {
   });
 }
 
+function renderCommentItem(postId, comment, isReply = false) {
+  const replyKey = `${postId}:${comment.id}`;
+  const replies = Array.isArray(comment.replies) ? comment.replies : [];
+
+  const repliesHtml = replies.length > 0
+    ? `<div class="reply-list">${replies.map((r) => renderCommentItem(postId, r, true)).join("")}</div>`
+    : "";
+
+  const replyFormHtml = activeReplyKey === replyKey
+    ? `
+      <form class="inline-group reply-form" data-post-id="${postId}" data-comment-id="${comment.id}">
+        <label for="reply-${postId}-${comment.id}" class="sr-only">Reply komentar ${comment.author}</label>
+        <input
+          type="text"
+          id="reply-${postId}-${comment.id}"
+          name="reply"
+          placeholder="Tulis balasan untuk ${comment.author}..."
+          required
+        />
+        <button type="submit" class="btn-secondary">Reply</button>
+      </form>
+    `
+    : "";
+
+  return `
+    <div class="${isReply ? "reply-item" : "comment-item"}">
+      <div class="comment-header">
+        <span><strong>${comment.author}</strong></span>
+        ${Boolean(currentUser) && comment.author === currentUser
+          ? `<button type="button" class="btn-danger-text" data-delete-comment="${comment.id}">Hapus</button>`
+          : ""}
+      </div>
+      <p>${comment.text}</p>
+      <div class="comment-actions">
+        <button type="button" class="btn-reply-text" data-reply-toggle="${replyKey}">Reply</button>
+      </div>
+      ${repliesHtml}
+      ${replyFormHtml}
+    </div>
+  `;
+}
+
 function renderPosts() {
   if (posts.length === 0) {
     feedContainer.innerHTML = `<div class="card"><p class="post-meta">Belum ada diskusi yang sesuai.</p></div>`;
@@ -48,64 +189,9 @@ function renderPosts() {
 
   feedContainer.innerHTML = posts.map((post) => {
     const topicName = post.topic_name || topics.find((t) => t.id === Number(post.topic_id))?.name || "Umum";
-    const isOwner = post.author === CURRENT_USER;
+    const isOwner = Boolean(currentUser) && post.author === currentUser;
     const comments = Array.isArray(post.comments) ? post.comments : [];
-
-    const commentsHtml = comments.map((c) => {
-      const replyKey = `${post.id}:${c.id}`;
-      const replies = Array.isArray(c.replies) ? c.replies : [];
-
-      const repliesHtml = replies.length > 0
-        ? `
-          <div class="reply-list">
-            ${replies.map((r) => `
-              <div class="reply-item">
-                <div class="comment-header">
-                  <span><strong>${r.author}</strong></span>
-                  ${r.author === CURRENT_USER
-                    ? `<button type="button" class="btn-danger-text" data-delete-comment="${r.id}">Hapus</button>`
-                    : ""}
-                </div>
-                <p>${r.text}</p>
-              </div>
-            `).join("")}
-          </div>
-        `
-        : "";
-
-      const replyFormHtml = activeReplyKey === replyKey
-        ? `
-          <form class="inline-group reply-form" data-post-id="${post.id}" data-comment-id="${c.id}">
-            <label for="reply-${post.id}-${c.id}" class="sr-only">Reply komentar ${c.author}</label>
-            <input
-              type="text"
-              id="reply-${post.id}-${c.id}"
-              name="reply"
-              placeholder="Tulis balasan untuk ${c.author}..."
-              required
-            />
-            <button type="submit" class="btn-secondary">Reply</button>
-          </form>
-        `
-        : "";
-
-      return `
-        <div class="comment-item">
-          <div class="comment-header">
-            <span><strong>${c.author}</strong></span>
-            ${c.author === CURRENT_USER
-              ? `<button type="button" class="btn-danger-text" data-delete-comment="${c.id}">Hapus</button>`
-              : ""}
-          </div>
-          <p>${c.text}</p>
-          <div class="comment-actions">
-            <button type="button" class="btn-reply-text" data-reply-toggle="${replyKey}">Reply</button>
-          </div>
-          ${repliesHtml}
-          ${replyFormHtml}
-        </div>
-      `;
-    }).join("");
+    const commentsHtml = comments.map((c) => renderCommentItem(post.id, c, false)).join("");
 
     return `
       <article class="card post-card">
@@ -199,6 +285,8 @@ searchInput.addEventListener("input", (e) => {
 // Tambah Topik
 document.getElementById("topicForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!requireLoggedInUser()) return;
+
   const input = document.getElementById("newTopicName");
   const errorEl = document.getElementById("topicError");
   const name = input.value.trim();
@@ -211,8 +299,8 @@ document.getElementById("topicForm").addEventListener("submit", async (e) => {
   try {
     const res = await fetch(`${API_BASE}/topics`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, created_by: CURRENT_USER })
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ name, created_by: currentUser })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -231,6 +319,8 @@ document.getElementById("topicForm").addEventListener("submit", async (e) => {
 // Tambah Postingan (termasuk validasi & upload gambar base64 JPG/PNG)
 document.getElementById("postForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!requireLoggedInUser()) return;
+
   const topic_id = Number(postTopicSelect.value);
   const title = document.getElementById("postTitle").value.trim();
   const content = document.getElementById("postContent").value.trim();
@@ -256,10 +346,10 @@ document.getElementById("postForm").addEventListener("submit", async (e) => {
   try {
     const res = await fetch(`${API_BASE}/posts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify({
         topic_id,
-        author: CURRENT_USER,
+        author: currentUser,
         title,
         content,
         image_url
@@ -283,6 +373,8 @@ document.getElementById("postForm").addEventListener("submit", async (e) => {
 feedContainer.addEventListener("submit", async (e) => {
   if (e.target.classList.contains("comment-form")) {
     e.preventDefault();
+    if (!requireLoggedInUser()) return;
+
     const postId = Number(e.target.dataset.postId);
     const input = e.target.querySelector("input");
     const text = input.value.trim();
@@ -290,8 +382,8 @@ feedContainer.addEventListener("submit", async (e) => {
 
     const res = await fetch(`${API_BASE}/posts/${postId}/comments`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ author: CURRENT_USER, text })
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ author: currentUser, text })
     });
     if (res.ok) {
       await loadPosts();
@@ -301,6 +393,8 @@ feedContainer.addEventListener("submit", async (e) => {
 
   if (e.target.classList.contains("reply-form")) {
     e.preventDefault();
+    if (!requireLoggedInUser()) return;
+
     const postId = Number(e.target.dataset.postId);
     const parentCommentId = Number(e.target.dataset.commentId);
     const input = e.target.querySelector("input");
@@ -309,9 +403,9 @@ feedContainer.addEventListener("submit", async (e) => {
 
     const res = await fetch(`${API_BASE}/posts/${postId}/comments`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify({
-        author: CURRENT_USER,
+        author: currentUser,
         text,
         parent_comment_id: parentCommentId
       })
@@ -334,10 +428,12 @@ feedContainer.addEventListener("click", async (e) => {
 
   const delPostId = e.target.dataset.deletePost;
   if (delPostId) {
+    if (!requireLoggedInUser()) return;
+
     const res = await fetch(`${API_BASE}/posts/${delPostId}`, {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ author: CURRENT_USER })
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ author: currentUser })
     });
     if (res.ok) {
       await loadPosts();
@@ -347,10 +443,12 @@ feedContainer.addEventListener("click", async (e) => {
 
   const delCommentId = e.target.dataset.deleteComment;
   if (delCommentId) {
+    if (!requireLoggedInUser()) return;
+
     const res = await fetch(`${API_BASE}/comments/${delCommentId}`, {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ author: CURRENT_USER })
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({ author: currentUser })
     });
     if (res.ok) {
       await loadPosts();
@@ -358,11 +456,8 @@ feedContainer.addEventListener("click", async (e) => {
   }
 });
 
-if (currentUserBadgeEl) {
-  currentUserBadgeEl.textContent = `Login sebagai: ${CURRENT_USER} (Mahasiswa)`;
-}
-
 async function init() {
+  renderAuthUI();
   try {
     await loadTopics();
     await loadPosts();

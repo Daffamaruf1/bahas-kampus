@@ -14,6 +14,28 @@
         <p class="subtitle">Ruang diskusi kuliah Mahasiswa Informatika UPJ</p>
       </div>
       <span class="badge-user" id="currentUserBadge"></span>
+      
+      <form id="loginForm" class="login-form">
+  <input
+    type="text"
+    id="loginName"
+    name="name"
+    placeholder="Masukkan nama bebas..."
+    required
+  />
+  <input
+    type="password"
+    id="loginPassword"
+    name="password"
+    placeholder="Password (opsional, boleh kosong)"
+  />
+  <button type="submit">Masuk</button>
+</form>
+
+<div id="userSessionBar" style="display: none;">
+  <span>Masuk sebagai: <strong id="activeUserName"></strong></span>
+  <button type="button" id="logoutBtn">Keluar</button>
+</div>
     </div>
   </header>
 
