@@ -49,13 +49,18 @@ async function getAllPosts(req, res, next) {
 async function createPost(req, res, next) {
   try {
     const { topic_id, author, title, content, image_url } = req.body;
+    const resolvedAuthor = (req.user?.name || author || '').trim();
     const cleanImageUrl = image_url && String(image_url).trim() ? String(image_url).trim() : null;
+
+    if (!resolvedAuthor) {
+      return res.status(400).json({ message: 'Nama pengguna wajib diisi sebelum membuat post.' });
+    }
 
     const result = await pool.query(
       `INSERT INTO posts (topic_id, author, title, content, image_url)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, topic_id, author, title, content, image_url, created_at`,
-      [topic_id, author, title, content, cleanImageUrl]
+      [topic_id, resolvedAuthor, title, content, cleanImageUrl]
     );
 
     res.status(201).json(result.rows[0]);
@@ -67,7 +72,13 @@ async function createPost(req, res, next) {
 async function deletePost(req, res, next) {
   try {
     const { id } = req.params;
-    const requester = (req.body?.author || req.query?.author || req.headers['x-current-user'] || '').trim();
+    const requester = (
+      req.user?.name ||
+      req.body?.author ||
+      req.query?.author ||
+      req.headers['x-current-user'] ||
+      ''
+    ).trim();
 
     if (!requester) {
       return res.status(400).json({ message: 'Identitas author wajib disertakan untuk menghapus post.' });

@@ -46,6 +46,11 @@ async function createComment(req, res, next) {
   try {
     const { postId } = req.params;
     const { author, text, parent_comment_id } = req.body;
+    const resolvedAuthor = (req.user?.name || author || '').trim();
+
+    if (!resolvedAuthor) {
+      return res.status(400).json({ message: 'Identitas author wajib diisi sebelum mengirim komentar.' });
+    }
 
     const postRes = await pool.query('SELECT id FROM posts WHERE id = $1', [postId]);
     if (postRes.rowCount === 0) {
@@ -72,7 +77,7 @@ async function createComment(req, res, next) {
       `INSERT INTO comments (post_id, parent_comment_id, author, text)
        VALUES ($1, $2, $3, $4)
        RETURNING id, post_id, parent_comment_id, author, text, created_at`,
-      [postId, parentId, author, text]
+      [postId, parentId, resolvedAuthor, text]
     );
 
     res.status(201).json({ ...result.rows[0], replies: [] });
@@ -84,7 +89,13 @@ async function createComment(req, res, next) {
 async function deleteComment(req, res, next) {
   try {
     const { id } = req.params;
-    const requester = (req.body?.author || req.query?.author || req.headers['x-current-user'] || '').trim();
+    const requester = (
+      req.user?.name ||
+      req.body?.author ||
+      req.query?.author ||
+      req.headers['x-current-user'] ||
+      ''
+    ).trim();
 
     if (!requester) {
       return res.status(400).json({ message: 'Identitas author wajib disertakan untuk menghapus komentar.' });

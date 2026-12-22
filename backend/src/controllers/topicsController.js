@@ -16,7 +16,11 @@ async function getAllTopics(req, res, next) {
 async function createTopic(req, res, next) {
   try {
     const { name, created_by } = req.body;
-    const author = created_by && created_by.trim() ? created_by.trim() : 'Daffa';
+    const author = (req.user?.name || created_by || '').trim();
+
+    if (!author) {
+      return res.status(400).json({ message: 'Identitas pembuat topik wajib diisi.' });
+    }
 
     const result = await pool.query(
       `INSERT INTO topics (name, created_by)

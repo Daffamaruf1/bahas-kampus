@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 
+const authRoutes = require('./routes/authRoutes');
 const topicsRoutes = require('./routes/topicsRoutes');
 const postsRoutes = require('./routes/postsRoutes');
 const commentsRoutes = require('./routes/commentsRoutes');
@@ -16,6 +17,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', app: 'Bahas Kampus API' });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/topics', topicsRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/comments', commentsRoutes);
