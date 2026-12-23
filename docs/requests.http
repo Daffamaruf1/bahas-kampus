@@ -1,0 +1,95 @@
+@baseUrl = http://localhost:5000
+@token = ganti_dengan_token_jika_ada
+@author = Raka
+@otherAuthor = Nadia
+
+### 1. Cek status server API
+GET {{baseUrl}}/api/health
+
+### 2. Login sesi ringan (nama bebas, password opsional)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "name": "{{author}}"
+}
+
+### 3. Ambil semua topik
+GET {{baseUrl}}/api/topics
+
+### 4. Tambah topik baru
+POST {{baseUrl}}/api/topics
+Content-Type: application/json
+
+{
+  "name": "Basis Data",
+  "created_by": "{{author}}"
+}
+
+### 5. Ambil semua post (tanpa filter)
+GET {{baseUrl}}/api/posts
+
+### 6. Filter & cari post
+GET {{baseUrl}}/api/posts?topicId=1&search=SQL
+
+### 7. Buat post baru
+POST {{baseUrl}}/api/posts
+Content-Type: application/json
+
+{
+  "topic_id": 1,
+  "author": "{{author}}",
+  "title": "Contoh Diskusi SQL",
+  "content": "Isi pertanyaan kuliah mengenai join dan index.",
+  "image_url": null
+}
+
+### 8. Ambil pohon komentar bertingkat pada post ID 7
+GET {{baseUrl}}/api/posts/7/comments
+
+### 9. Tambah komentar utama pada post ID 7
+POST {{baseUrl}}/api/posts/7/comments
+Content-Type: application/json
+
+{
+  "author": "{{author}}",
+  "text": "Komentar utama untuk pengujian API."
+}
+
+### 10. Tambah nested reply pada komentar ID 5
+POST {{baseUrl}}/api/posts/7/comments
+Content-Type: application/json
+
+{
+  "author": "{{author}}",
+  "text": "Balasan bertingkat pada komentar ID 5.",
+  "parent_comment_id": 5
+}
+
+### 11. Uji gagal hapus post milik orang lain (ekspektasi 403)
+DELETE {{baseUrl}}/api/posts/7
+Content-Type: application/json
+
+{
+  "author": "{{otherAuthor}}"
+}
+
+### 12. Hapus komentar milik sendiri
+DELETE {{baseUrl}}/api/comments/11
+Content-Type: application/json
+
+{
+  "author": "{{author}}"
+}
+
+### 13. Uji parameter ID tidak valid (ekspektasi 400)
+GET {{baseUrl}}/api/posts/abc/comments
+
+### 14. Coba buat topik tanpa login / tanpa token
+POST {{baseUrl}}/api/topics
+Content-Type: application/json
+
+{
+  "name": "Keamanan Jaringan"
+}
+
