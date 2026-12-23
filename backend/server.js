@@ -9,9 +9,11 @@ async function startServer() {
     await pool.query('SELECT 1');
     console.log('Koneksi ke PostgreSQL berhasil.');
 
-    app.listen(PORT, () => {
-      console.log(`Server Bahas Kampus berjalan di http://localhost:${PORT}`);
-    });
+    const PORT = Number(process.env.PORT) || 5000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server Bahas Kampus berjalan di port ${PORT}`);
+});
+
   } catch (err) {
     console.error('Gagal terhubung ke PostgreSQL:', err.message);
     process.exit(1);
