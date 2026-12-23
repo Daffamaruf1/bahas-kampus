@@ -1,4 +1,9 @@
-const API_BASE = "http://localhost:5000/api";
+import { API_BASE_URL } from "./api.js";
+
+const API_BASE = API_BASE_URL.endsWith("/api")
+  ? API_BASE_URL
+  : `${API_BASE_URL}/api`;
+
 const TOKEN_KEY = "bahas_kampus_token";
 const USER_KEY = "bahas_kampus_user";
 
@@ -463,7 +468,7 @@ async function init() {
     await loadPosts();
   } catch (err) {
     console.error(err);
-    feedContainer.innerHTML = `<div class="card"><p class="post-meta">Gagal memuat data dari server backend. Pastikan server berjalan di port 5000.</p></div>`;
+    feedContainer.innerHTML = `<div class="card"><p class="post-meta">Gagal memuat data dari server backend. Pastikan server berjalan dan konfigurasi API sudah benar.</p></div>`;
   }
 }
 
